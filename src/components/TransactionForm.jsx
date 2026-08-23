@@ -76,6 +76,16 @@ export default function TransactionForm({ type, categories, onSubmit, loading, s
           />
         </div>
 
+        {type === 'income' && (
+          <div className="form-group">
+            <label htmlFor="entry_type">Income Type</label>
+            <select id="entry_type" name="entry_type" value={formData.entry_type} onChange={handleChange}>
+              <option value="income">💰 Regular Income</option>
+              <option value="savings_profit">📈 Daily Savings Profit</option>
+            </select>
+          </div>
+        )}
+
         {type === 'expense' && (
           <div className="form-group">
             <label htmlFor="entry_type">Entry Type</label>
@@ -87,7 +97,6 @@ export default function TransactionForm({ type, categories, onSubmit, loading, s
             >
               <option value="expense">💸 Expense</option>
               <option value="savings">🏦 Savings</option>
-              <option value="savings_profit">📈 Daily Savings Profit</option>
               <option value="investment">📈 Investment</option>
             </select>
           </div>
@@ -127,7 +136,7 @@ export default function TransactionForm({ type, categories, onSubmit, loading, s
           </div>
         )}
 
-        {type === 'income' && (
+        {type === 'income' && formData.entry_type !== 'savings_profit' && (
           <div className="form-group">
             <label htmlFor="source">Source</label>
             <input
