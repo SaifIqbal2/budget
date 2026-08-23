@@ -214,6 +214,7 @@ export default function Expenses({ onMenuToggle }) {
           onDelete={handleDeleteExpense}
         />
       )}
+
     </div>
   );
 }

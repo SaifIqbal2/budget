@@ -8,6 +8,7 @@ import { getLocalDateString } from '../lib/dateUtils';
 export default function Withdrawals({ onMenuToggle }) {
   const { user } = useAuth();
   const [withdrawals, setWithdrawals] = useState([]);
+  const [savingsWithdrawals, setSavingsWithdrawals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
@@ -17,6 +18,7 @@ export default function Withdrawals({ onMenuToggle }) {
     amount: '',
     description: '',
     date: getLocalDateString(),
+    withdrawal_type: 'cash',
   });
 
   useEffect(() => {
@@ -29,15 +31,25 @@ export default function Withdrawals({ onMenuToggle }) {
     const startDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`;
     const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
-    const { data, error } = await supabase
+    const [{ data, error }, { data: savingsData, error: savingsError }] = await Promise.all([
+      supabase
       .from('cash_withdrawals')
       .select('*')
       .gte('date', startDate)
       .lte('date', endDate)
-      .order('date', { ascending: false });
+      .order('date', { ascending: false }),
+      supabase
+        .from('savings_withdrawals')
+        .select('*')
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .order('date', { ascending: false }),
+    ]);
 
     if (error) console.error('Withdrawals error:', error);
     setWithdrawals(data || []);
+    if (savingsError) console.error('Savings withdrawals error:', savingsError);
+    setSavingsWithdrawals(savingsData || []);
     setLoading(false);
   };
 
@@ -50,7 +62,8 @@ export default function Withdrawals({ onMenuToggle }) {
     if (!formData.amount || Number(formData.amount) <= 0) return;
     setSubmitting(true);
     try {
-      const { error } = await supabase.from('cash_withdrawals').insert({
+      const tableName = formData.withdrawal_type === 'savings' ? 'savings_withdrawals' : 'cash_withdrawals';
+      const { error } = await supabase.from(tableName).insert({
         amount: Number(formData.amount),
         description: formData.description,
         date: formData.date,
@@ -61,6 +74,7 @@ export default function Withdrawals({ onMenuToggle }) {
         amount: '',
         description: '',
         date: getLocalDateString(),
+        withdrawal_type: 'cash',
       });
       await fetchWithdrawals();
     } catch (err) {
@@ -83,6 +97,19 @@ export default function Withdrawals({ onMenuToggle }) {
     }
   };
 
+  const handleDeleteSavings = async (id) => {
+    setDeleteId(id);
+    try {
+      const { error } = await supabase.from('savings_withdrawals').delete().eq('id', id);
+      if (error) throw error;
+      setSavingsWithdrawals(savingsWithdrawals.filter((withdrawal) => withdrawal.id !== id));
+    } catch (err) {
+      alert('Error deleting savings withdrawal: ' + err.message);
+    } finally {
+      setDeleteId(null);
+    }
+  };
+
   const formatCurrency = (amount) =>
     new Intl.NumberFormat('en-PK', {
       style: 'currency',
@@ -99,6 +126,7 @@ export default function Withdrawals({ onMenuToggle }) {
     });
 
   const totalWithdrawals = withdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
+  const totalSavingsWithdrawals = savingsWithdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
 
   const MONTHS = ['', 'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -106,8 +134,8 @@ export default function Withdrawals({ onMenuToggle }) {
   return (
     <div className="page">
       <Header
-        title="Cash Withdrawals"
-        subtitle={`Bank se cash transfer — ${MONTHS[selectedMonth]} ${selectedYear}`}
+        title="Withdrawals"
+        subtitle={`${MONTHS[selectedMonth]} ${selectedYear} withdrawal transfers`}
         onMenuToggle={onMenuToggle}
       />
 
@@ -121,8 +149,8 @@ export default function Withdrawals({ onMenuToggle }) {
       <div className="withdrawal-info-banner">
         <span className="withdrawal-info-icon">🏦➡️💵</span>
         <div>
-          <strong>Cash Withdrawal</strong>
-          <p>Bank se paisa nikalain. Bank balance kam hoga, Cash balance zyada hoga. Yeh expense nahi hai — sirf transfer hai.</p>
+          <strong>Withdrawal Type</strong>
+          <p>Cash Withdrawal bank se cash mein transfer karta hai. Savings Withdrawal savings se paisa nikal kar bank balance mein add karta hai.</p>
         </div>
       </div>
 
@@ -133,6 +161,11 @@ export default function Withdrawals({ onMenuToggle }) {
           <span className="summary-value withdrawal-amount">{formatCurrency(totalWithdrawals)}</span>
           <span className="summary-count">{withdrawals.length} transactions</span>
         </div>
+        <div className="summary-card summary-card--income">
+          <span className="summary-label">Savings to Bank</span>
+          <span className="summary-value">{formatCurrency(totalSavingsWithdrawals)}</span>
+          <span className="summary-count">{savingsWithdrawals.length} transactions</span>
+        </div>
       </div>
 
       {/* Add Form */}
@@ -140,6 +173,13 @@ export default function Withdrawals({ onMenuToggle }) {
         <h3 className="form-title">🏧 Add Cash Withdrawal</h3>
         <form onSubmit={handleSubmit}>
           <div className="form-grid">
+            <div className="form-group">
+              <label htmlFor="wd-type">Withdrawal Type</label>
+              <select id="wd-type" name="withdrawal_type" value={formData.withdrawal_type} onChange={handleChange}>
+                <option value="cash">🏦→💵 Cash Withdrawal</option>
+                <option value="savings">🏦↩️ Savings Withdrawal → Bank</option>
+              </select>
+            </div>
             <div className="form-group">
               <label htmlFor="wd-amount">Amount (PKR)</label>
               <input
@@ -225,6 +265,22 @@ export default function Withdrawals({ onMenuToggle }) {
                 </tr>
               ))}
             </tbody>
+          </table>
+        </div>
+      )}
+      {!loading && savingsWithdrawals.length > 0 && (
+        <div className="table-container">
+          <h3 className="form-title">🏦 Savings Withdrawals → Bank</h3>
+          <table className="transaction-table">
+            <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Action</th></tr></thead>
+            <tbody>{savingsWithdrawals.map((withdrawal) => (
+              <tr key={withdrawal.id}>
+                <td className="td-date">{formatDate(withdrawal.date)}</td>
+                <td className="td-desc">{withdrawal.description || '—'}</td>
+                <td className="td-amount amount-income">🏦 +{formatCurrency(withdrawal.amount)}</td>
+                <td><button className="btn-delete" onClick={() => handleDeleteSavings(withdrawal.id)} disabled={deleteId === withdrawal.id} title="Delete">🗑️</button></td>
+              </tr>
+            ))}</tbody>
           </table>
         </div>
       )}
