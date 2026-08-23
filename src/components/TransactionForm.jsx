@@ -35,6 +35,8 @@ export default function TransactionForm({ type, categories, onSubmit, loading, s
 
   const entryTypeLabel = formData.entry_type === 'savings'
     ? 'Savings'
+    : formData.entry_type === 'savings_profit'
+      ? 'Daily Savings Profit'
     : formData.entry_type === 'investment'
       ? 'Investment'
       : 'Expense';
@@ -85,6 +87,7 @@ export default function TransactionForm({ type, categories, onSubmit, loading, s
             >
               <option value="expense">💸 Expense</option>
               <option value="savings">🏦 Savings</option>
+              <option value="savings_profit">📈 Daily Savings Profit</option>
               <option value="investment">📈 Investment</option>
             </select>
           </div>

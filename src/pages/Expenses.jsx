@@ -9,6 +9,7 @@ import MonthSelector from '../components/MonthSelector';
 export default function Expenses({ onMenuToggle }) {
   const { user } = useAuth();
   const [expenses, setExpenses] = useState([]);
+  const [savingsProfits, setSavingsProfits] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -70,6 +71,13 @@ export default function Expenses({ onMenuToggle }) {
     const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
     const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
+    const savingsProfitQuery = supabase
+      .from('savings_profits')
+      .select('*')
+      .gte('date', startDate)
+      .lte('date', endDate)
+      .order('date', { ascending: false });
+
     let query = supabase
       .from('expenses')
       .select('*, categories!category_id(name, icon, color)')
@@ -81,7 +89,10 @@ export default function Expenses({ onMenuToggle }) {
       query = query.not('category_id', 'eq', employeeCategoryId);
     }
 
-    const { data, error } = await query;
+    const [{ data, error }, { data: profitData, error: profitError }] = await Promise.all([
+      query,
+      savingsProfitQuery,
+    ]);
 
     if (error) {
       console.error('Expenses error:', error);
@@ -103,6 +114,8 @@ export default function Expenses({ onMenuToggle }) {
     } else {
       setExpenses(data || []);
     }
+    if (profitError) console.error('Savings profits error:', profitError);
+    setSavingsProfits(profitData || []);
     setLoading(false);
   };
 
@@ -111,6 +124,17 @@ export default function Expenses({ onMenuToggle }) {
     try {
       const categoriesList = await fetchCategories();
       const entryType = formData.entry_type || 'expense';
+      if (entryType === 'savings_profit') {
+        const { error } = await supabase.from('savings_profits').insert({
+          amount: Number(formData.amount),
+          description: formData.description,
+          date: formData.date,
+          user_id: user.id,
+        });
+        if (error) throw error;
+        await fetchExpenses();
+        return;
+      }
       const specialCategoryName = entryType === 'savings' ? 'Savings' : entryType === 'investment' ? 'Investment' : null;
       const categoryId = specialCategoryName
         ? categoriesList.find((cat) => cat.name === specialCategoryName)?.id || null
@@ -145,11 +169,22 @@ export default function Expenses({ onMenuToggle }) {
     }
   };
 
+  const handleDeleteSavingsProfit = async (id) => {
+    try {
+      const { error } = await supabase.from('savings_profits').delete().eq('id', id);
+      if (error) throw error;
+      setSavingsProfits(savingsProfits.filter((profit) => profit.id !== id));
+    } catch (err) {
+      alert('Error deleting savings profit: ' + err.message);
+    }
+  };
+
   const regularExpenses = expenses.filter((entry) => !['Savings', 'Investment'].includes(entry.categories?.name));
   const savingsEntries = expenses.filter((entry) => entry.categories?.name === 'Savings');
   const investmentEntries = expenses.filter((entry) => entry.categories?.name === 'Investment');
   const totalExpenses = regularExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
   const totalSavings = savingsEntries.reduce((sum, e) => sum + Number(e.amount), 0);
+  const totalSavingsProfits = savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
   const totalInvestments = investmentEntries.reduce((sum, e) => sum + Number(e.amount), 0);
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-PK', {
@@ -185,8 +220,8 @@ export default function Expenses({ onMenuToggle }) {
         </div>
         <div className="summary-card summary-card--income">
           <span className="summary-label">Savings</span>
-          <span className="summary-value">{formatCurrency(totalSavings)}</span>
-          <span className="summary-count">{savingsEntries.length} entries</span>
+          <span className="summary-value">{formatCurrency(totalSavings + totalSavingsProfits)}</span>
+          <span className="summary-count">{savingsEntries.length} deposits, {savingsProfits.length} profit entries</span>
         </div>
         <div className="summary-card summary-card--expense">
           <span className="summary-label">Investments</span>
@@ -213,6 +248,23 @@ export default function Expenses({ onMenuToggle }) {
           categories={categories}
           onDelete={handleDeleteExpense}
         />
+      )}
+
+      {!loading && savingsProfits.length > 0 && (
+        <div className="table-container">
+          <h3 className="form-title">📈 Daily Savings Profit</h3>
+          <table className="transaction-table">
+            <thead><tr><th>Date</th><th>Description</th><th>Profit Added</th><th>Action</th></tr></thead>
+            <tbody>{savingsProfits.map((profit) => (
+              <tr key={profit.id}>
+                <td className="td-date">{new Date(profit.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                <td className="td-desc">{profit.description || 'Daily savings profit'}</td>
+                <td className="td-amount amount-income">+{formatCurrency(profit.amount)} Savings</td>
+                <td><button className="btn-delete" onClick={() => handleDeleteSavingsProfit(profit.id)} title="Delete">🗑️</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       )}
 
     </div>

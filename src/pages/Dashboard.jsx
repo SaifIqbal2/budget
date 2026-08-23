@@ -12,6 +12,7 @@ export default function Dashboard({ onMenuToggle }) {
   const [incomes, setIncomes] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
   const [savingsWithdrawals, setSavingsWithdrawals] = useState([]);
+  const [savingsProfits, setSavingsProfits] = useState([]);
   const [deposits, setDeposits] = useState([]);
   const [cashDeposits, setCashDeposits] = useState([]);
   const [cashToBank, setCashToBank] = useState([]);
@@ -29,7 +30,7 @@ export default function Dashboard({ onMenuToggle }) {
     const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
     const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
-    const [expRes, incRes, wdRes, depRes, cashDepRes, ctbRes, swRes] = await Promise.all([
+    const [expRes, incRes, wdRes, depRes, cashDepRes, ctbRes, swRes, spRes] = await Promise.all([
       supabase
         .from('expenses')
         .select('*, categories!category_id(name, icon, color)')
@@ -72,6 +73,12 @@ export default function Dashboard({ onMenuToggle }) {
         .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
+      supabase
+        .from('savings_profits')
+        .select('*')
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .order('date', { ascending: false }),
     ]);
 
     if (expRes.error) console.error('Dashboard expenses error:', expRes.error);
@@ -100,6 +107,8 @@ export default function Dashboard({ onMenuToggle }) {
     setCashToBank(ctbRes.data || []);
     if (swRes.error) console.error('Savings withdrawals error:', swRes.error);
     setSavingsWithdrawals(swRes.data || []);
+    if (spRes.error) console.error('Savings profits error:', spRes.error);
+    setSavingsProfits(spRes.data || []);
     setLoading(false);
   };
 
@@ -113,6 +122,7 @@ export default function Dashboard({ onMenuToggle }) {
     const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
     const totalWithdrawn = withdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
     const totalSavingsWithdrawn = savingsWithdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
+    const totalSavingsProfit = savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
     const totalDeposited = deposits.reduce((sum, d) => sum + Number(d.amount), 0);
     const totalCashDeposited = cashDeposits.reduce((sum, d) => sum + Number(d.amount), 0);
     const totalCashToBank = cashToBank.reduce((sum, d) => sum + Number(d.amount), 0);
@@ -148,8 +158,8 @@ export default function Dashboard({ onMenuToggle }) {
       .filter((e) => e.categories?.name === 'Employee Payment')
       .reduce((sum, e) => sum + Number(e.amount), 0);
 
-    return { totalExpenses, totalIncome, balance, cashBalance, bankBalance, totalWithdrawals, totalDeposited, totalCashDeposited, totalCashToBank, totalEmployeePayments, totalSavings: totalSavings - totalSavingsWithdrawn, totalInvestments };
-  }, [expenses, incomes, withdrawals, deposits, cashDeposits, cashToBank, savingsWithdrawals]);
+    return { totalExpenses, totalIncome, balance, cashBalance, bankBalance, totalWithdrawals, totalDeposited, totalCashDeposited, totalCashToBank, totalEmployeePayments, totalSavings: totalSavings + totalSavingsProfit - totalSavingsWithdrawn, totalInvestments };
+  }, [expenses, incomes, withdrawals, deposits, cashDeposits, cashToBank, savingsWithdrawals, savingsProfits]);
 
   const recentTransactions = useMemo(() => {
     const all = [

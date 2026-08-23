@@ -8,6 +8,7 @@ export default function MonthlySummary({ onMenuToggle }) {
   const [expenses, setExpenses] = useState([]);
   const [incomes, setIncomes] = useState([]);
   const [savingsWithdrawals, setSavingsWithdrawals] = useState([]);
+  const [savingsProfits, setSavingsProfits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -22,7 +23,7 @@ export default function MonthlySummary({ onMenuToggle }) {
     const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
     const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
-    const [expRes, incRes, swRes] = await Promise.all([
+    const [expRes, incRes, swRes, spRes] = await Promise.all([
       supabase
         .from('expenses')
         .select('*, categories!category_id(name, icon, color)')
@@ -37,6 +38,12 @@ export default function MonthlySummary({ onMenuToggle }) {
         .order('date', { ascending: false }),
       supabase
         .from('savings_withdrawals')
+        .select('*')
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .order('date', { ascending: false }),
+      supabase
+        .from('savings_profits')
         .select('*')
         .gte('date', startDate)
         .lte('date', endDate)
@@ -56,6 +63,8 @@ export default function MonthlySummary({ onMenuToggle }) {
     setIncomes(incRes.data || []);
     if (swRes.error) console.error('Monthly savings withdrawals error:', swRes.error);
     setSavingsWithdrawals(swRes.data || []);
+    if (spRes.error) console.error('Monthly savings profits error:', spRes.error);
+    setSavingsProfits(spRes.data || []);
     setLoading(false);
   };
 
@@ -75,6 +84,7 @@ export default function MonthlySummary({ onMenuToggle }) {
     const totalExpenses = regularExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalSavings = savingsEntries.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalSavingsWithdrawals = savingsWithdrawals.reduce((sum, e) => sum + Number(e.amount), 0);
+    const totalSavingsProfit = savingsProfits.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalInvestments = investmentEntries.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
     const balance = totalIncome - totalExpenses;
@@ -91,10 +101,10 @@ export default function MonthlySummary({ onMenuToggle }) {
       totalExpenses, totalIncome, balance, savingsRate,
       cashBalance: cashIncome - cashExpenses - cashSavings,
       bankBalance: bankIncome - bankExpenses - bankSavings + totalSavingsWithdrawals,
-      totalSavings: totalSavings - totalSavingsWithdrawals,
+      totalSavings: totalSavings + totalSavingsProfit - totalSavingsWithdrawals,
       totalInvestments,
     };
-  }, [expenses, incomes, savingsWithdrawals]);
+  }, [expenses, incomes, savingsWithdrawals, savingsProfits]);
 
   // Income by source
   const incomeSources = useMemo(() => {

@@ -129,6 +129,15 @@ CREATE TABLE IF NOT EXISTS savings_withdrawals (
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS savings_profits (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    amount DECIMAL(12, 2) NOT NULL CHECK (amount > 0),
+    description TEXT,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
+);
+
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- Only authenticated admin can access data
@@ -145,6 +154,12 @@ ALTER TABLE cash_deposits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cash_to_bank ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE savings_withdrawals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE savings_profits ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can read own savings_profits" ON savings_profits FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own savings_profits" ON savings_profits FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own savings_profits" ON savings_profits FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can delete own savings_profits" ON savings_profits FOR DELETE TO authenticated USING (auth.uid() = user_id);
 
 CREATE POLICY "Users can read own savings_withdrawals" ON savings_withdrawals FOR SELECT TO authenticated USING (auth.uid() = user_id);
 CREATE POLICY "Users can insert own savings_withdrawals" ON savings_withdrawals FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
