@@ -119,7 +119,8 @@ export default function Dashboard({ onMenuToggle }) {
     const totalExpenses = regularExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalSavings = savingsEntries.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalInvestments = investmentEntries.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
+    const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0)
+      + savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
     const totalWithdrawn = withdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
     const totalSavingsWithdrawn = savingsWithdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
     const totalSavingsProfit = savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);

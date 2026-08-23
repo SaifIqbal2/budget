@@ -86,7 +86,8 @@ export default function MonthlySummary({ onMenuToggle }) {
     const totalSavingsWithdrawals = savingsWithdrawals.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalSavingsProfit = savingsProfits.reduce((sum, e) => sum + Number(e.amount), 0);
     const totalInvestments = investmentEntries.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
+    const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0)
+      + savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
     const balance = totalIncome - totalExpenses;
     const savingsRate = totalIncome > 0 ? ((balance / totalIncome) * 100).toFixed(1) : 0;
 

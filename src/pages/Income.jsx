@@ -99,8 +99,9 @@ export default function Income({ onMenuToggle }) {
     }
   };
 
-  const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
+  const regularIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
   const totalSavingsProfit = savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
+  const totalIncome = regularIncome + totalSavingsProfit;
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-PK', {
       style: 'currency',
