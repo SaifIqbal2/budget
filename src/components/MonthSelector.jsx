@@ -1,6 +1,6 @@
 const MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ['Jan', 1], ['Feb', 2], ['Mar', 3], ['Apr', 4], ['May', 5], ['Jun', 6],
+  ['Jul', 7], ['Aug', 8], ['Sep', 9], ['Oct', 10], ['Nov', 11], ['Dec', 12],
 ];
 
 export default function MonthSelector({ selectedMonth, selectedYear, onChange }) {
@@ -24,11 +24,11 @@ export default function MonthSelector({ selectedMonth, selectedYear, onChange })
         </select>
       </div>
       <div className="month-tabs">
-        {MONTHS.map((month, index) => (
+        {MONTHS.map(([month, monthNumber]) => (
           <button
             key={month}
-            className={`month-tab ${selectedMonth === index + 1 ? 'active' : ''}`}
-            onClick={() => onChange(index + 1, selectedYear)}
+            className={`month-tab ${selectedMonth === monthNumber ? 'active' : ''}`}
+            onClick={() => onChange(monthNumber, selectedYear)}
           >
             {month}
           </button>

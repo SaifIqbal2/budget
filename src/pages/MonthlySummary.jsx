@@ -3,12 +3,23 @@ import { supabase } from '../lib/supabase';
 import Header from '../components/Header';
 import MonthSelector from '../components/MonthSelector';
 import Charts from '../components/Charts';
+import { calculateMonthlyBalances } from '../lib/balanceUtils';
+import { getAccountingCycleStartDate } from '../lib/dateUtils';
 
 export default function MonthlySummary({ onMenuToggle }) {
   const [expenses, setExpenses] = useState([]);
   const [incomes, setIncomes] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [deposits, setDeposits] = useState([]);
+  const [cashDeposits, setCashDeposits] = useState([]);
+  const [cashToBank, setCashToBank] = useState([]);
   const [savingsWithdrawals, setSavingsWithdrawals] = useState([]);
   const [savingsProfits, setSavingsProfits] = useState([]);
+  const [openingBalances, setOpeningBalances] = useState({
+    cashBalance: 0,
+    bankBalance: 0,
+    totalSavings: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -22,30 +33,36 @@ export default function MonthlySummary({ onMenuToggle }) {
     const startDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`;
     const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
     const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const cycleStartDate = getAccountingCycleStartDate(selectedMonth, selectedYear);
+    const splitByMonth = (rows) => ({
+      current: rows.filter((row) => row.date >= startDate),
+      previous: rows.filter((row) => row.date >= cycleStartDate && row.date < startDate),
+      allPrevious: rows.filter((row) => row.date < startDate),
+    });
 
-    const [expRes, incRes, swRes, spRes] = await Promise.all([
+    const [expRes, incRes, wdRes, depRes, cashDepRes, ctbRes, swRes, spRes] = await Promise.all([
       supabase
         .from('expenses')
         .select('*, categories!category_id(name, icon, color)')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('incomes')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
+      supabase.from('cash_withdrawals').select('*').lte('date', endDate),
+      supabase.from('bank_deposits').select('*').lte('date', endDate),
+      supabase.from('cash_deposits').select('*').lte('date', endDate),
+      supabase.from('cash_to_bank').select('*').lte('date', endDate),
       supabase
         .from('savings_withdrawals')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('savings_profits')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
     ]);
@@ -53,18 +70,51 @@ export default function MonthlySummary({ onMenuToggle }) {
     if (expRes.error) console.error('Monthly expenses error:', expRes.error);
     if (incRes.error) console.error('Monthly incomes error:', incRes.error);
 
+    let expenseRows;
     if (expRes.error) {
       const { data } = await supabase.from('expenses').select('*')
-        .gte('date', startDate).lte('date', endDate).order('date', { ascending: false });
-      setExpenses(data || []);
+        .lte('date', endDate).order('date', { ascending: false });
+      expenseRows = splitByMonth(data || []);
     } else {
-      setExpenses(expRes.data || []);
+      expenseRows = splitByMonth(expRes.data || []);
     }
-    setIncomes(incRes.data || []);
+    const incomeRows = splitByMonth(incRes.data || []);
+    const withdrawalRows = splitByMonth(wdRes.data || []);
+    const depositRows = splitByMonth(depRes.data || []);
+    const cashDepositRows = splitByMonth(cashDepRes.data || []);
+    const cashToBankRows = splitByMonth(ctbRes.data || []);
+    const savingsWithdrawalRows = splitByMonth(swRes.data || []);
+    const savingsProfitRows = splitByMonth(spRes.data || []);
+
+    setExpenses(expenseRows.current);
+    setIncomes(incomeRows.current);
+    setWithdrawals(withdrawalRows.current);
+    setDeposits(depositRows.current);
+    setCashDeposits(cashDepositRows.current);
+    setCashToBank(cashToBankRows.current);
     if (swRes.error) console.error('Monthly savings withdrawals error:', swRes.error);
-    setSavingsWithdrawals(swRes.data || []);
+    setSavingsWithdrawals(savingsWithdrawalRows.current);
     if (spRes.error) console.error('Monthly savings profits error:', spRes.error);
-    setSavingsProfits(spRes.data || []);
+    setSavingsProfits(savingsProfitRows.current);
+    const previousBalances = calculateMonthlyBalances({
+      expenses: expenseRows.previous,
+      incomes: incomeRows.previous,
+      withdrawals: withdrawalRows.previous,
+      deposits: depositRows.previous,
+      cashDeposits: cashDepositRows.previous,
+      cashToBank: cashToBankRows.previous,
+      savingsWithdrawals: savingsWithdrawalRows.previous,
+      savingsProfits: savingsProfitRows.previous,
+    });
+    const savingsHistory = calculateMonthlyBalances({
+      expenses: expenseRows.allPrevious.filter((row) => row.categories?.name === 'Savings'),
+      savingsWithdrawals: savingsWithdrawalRows.allPrevious,
+      savingsProfits: savingsProfitRows.allPrevious,
+    });
+    setOpeningBalances({
+      ...previousBalances,
+      totalSavings: savingsHistory.totalSavings,
+    });
     setLoading(false);
   };
 
@@ -78,34 +128,25 @@ export default function MonthlySummary({ onMenuToggle }) {
   };
 
   const stats = useMemo(() => {
-    const regularExpenses = expenses.filter((entry) => !['Savings', 'Investment'].includes(entry.categories?.name));
-    const savingsEntries = expenses.filter((entry) => entry.categories?.name === 'Savings');
-    const investmentEntries = expenses.filter((entry) => entry.categories?.name === 'Investment');
-    const totalExpenses = regularExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalSavings = savingsEntries.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalSavingsWithdrawals = savingsWithdrawals.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalSavingsProfit = savingsProfits.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalInvestments = investmentEntries.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0)
-      + savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
-    const balance = totalIncome - totalExpenses;
-    const savingsRate = totalIncome > 0 ? ((balance / totalIncome) * 100).toFixed(1) : 0;
-
-    const cashExpenses = regularExpenses.filter(e => e.payment_method === 'cash').reduce((s, e) => s + Number(e.amount), 0);
-    const cashSavings = savingsEntries.filter(e => e.payment_method === 'cash').reduce((s, e) => s + Number(e.amount), 0);
-    const cashIncome = incomes.filter(i => i.payment_method === 'cash').reduce((s, i) => s + Number(i.amount), 0);
-    const bankExpenses = regularExpenses.filter(e => e.payment_method === 'bank').reduce((s, e) => s + Number(e.amount), 0);
-    const bankSavings = savingsEntries.filter(e => e.payment_method === 'bank').reduce((s, e) => s + Number(e.amount), 0);
-    const bankIncome = incomes.filter(i => i.payment_method === 'bank').reduce((s, i) => s + Number(i.amount), 0);
+    const calculated = calculateMonthlyBalances({
+      expenses,
+      incomes,
+      withdrawals,
+      deposits,
+      cashDeposits,
+      cashToBank,
+      savingsWithdrawals,
+      savingsProfits,
+      openingCashBalance: openingBalances.cashBalance,
+      openingBankBalance: openingBalances.bankBalance,
+      openingSavings: openingBalances.totalSavings,
+    });
 
     return {
-      totalExpenses, totalIncome, balance, savingsRate,
-      cashBalance: cashIncome - cashExpenses - cashSavings,
-      bankBalance: bankIncome - bankExpenses - bankSavings + totalSavingsWithdrawals,
-      totalSavings: totalSavings + totalSavingsProfit - totalSavingsWithdrawals,
-      totalInvestments,
+      ...calculated,
+      savingsRate: calculated.totalIncome > 0 ? ((calculated.balance / calculated.totalIncome) * 100).toFixed(1) : 0,
     };
-  }, [expenses, incomes, savingsWithdrawals, savingsProfits]);
+  }, [expenses, incomes, withdrawals, deposits, cashDeposits, cashToBank, savingsWithdrawals, savingsProfits, openingBalances]);
 
   // Income by source
   const incomeSources = useMemo(() => {

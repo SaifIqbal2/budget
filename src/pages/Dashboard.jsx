@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
 import Header from '../components/Header';
 import StatCard from '../components/StatCard';
 import Charts from '../components/Charts';
 import MonthSelector from '../components/MonthSelector';
+import { calculateMonthlyBalances } from '../lib/balanceUtils';
+import { getAccountingCycleStartDate } from '../lib/dateUtils';
 
 export default function Dashboard({ onMenuToggle }) {
-  const { user } = useAuth();
   const [expenses, setExpenses] = useState([]);
   const [incomes, setIncomes] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
@@ -16,6 +16,11 @@ export default function Dashboard({ onMenuToggle }) {
   const [deposits, setDeposits] = useState([]);
   const [cashDeposits, setCashDeposits] = useState([]);
   const [cashToBank, setCashToBank] = useState([]);
+  const [openingBalances, setOpeningBalances] = useState({
+    cashBalance: 0,
+    bankBalance: 0,
+    totalSavings: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -29,54 +34,53 @@ export default function Dashboard({ onMenuToggle }) {
     const startDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`;
     const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
     const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const cycleStartDate = getAccountingCycleStartDate(selectedMonth, selectedYear);
+
+    const splitByMonth = (rows) => ({
+      current: rows.filter((row) => row.date >= startDate),
+      previous: rows.filter((row) => row.date >= cycleStartDate && row.date < startDate),
+      allPrevious: rows.filter((row) => row.date < startDate),
+    });
 
     const [expRes, incRes, wdRes, depRes, cashDepRes, ctbRes, swRes, spRes] = await Promise.all([
       supabase
         .from('expenses')
         .select('*, categories!category_id(name, icon, color)')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('incomes')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('cash_withdrawals')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('bank_deposits')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('cash_deposits')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('cash_to_bank')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('savings_withdrawals')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
       supabase
         .from('savings_profits')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false }),
     ]);
@@ -85,82 +89,77 @@ export default function Dashboard({ onMenuToggle }) {
     if (incRes.error) console.error('Dashboard incomes error:', incRes.error);
 
     // If join fails, fallback without join
+    let expenseRows;
     if (expRes.error) {
       const { data } = await supabase
         .from('expenses')
         .select('*')
-        .gte('date', startDate)
         .lte('date', endDate)
         .order('date', { ascending: false });
-      setExpenses(data || []);
+      expenseRows = splitByMonth(data || []);
     } else {
-      setExpenses(expRes.data || []);
+      expenseRows = splitByMonth(expRes.data || []);
     }
-    setIncomes(incRes.data || []);
+    const incomeRows = splitByMonth(incRes.data || []);
+    const withdrawalRows = splitByMonth(wdRes.data || []);
+    const depositRows = splitByMonth(depRes.data || []);
+    const cashDepositRows = splitByMonth(cashDepRes.data || []);
+    const cashToBankRows = splitByMonth(ctbRes.data || []);
+    const savingsWithdrawalRows = splitByMonth(swRes.data || []);
+    const savingsProfitRows = splitByMonth(spRes.data || []);
+
+    setExpenses(expenseRows.current);
+    setIncomes(incomeRows.current);
     if (wdRes.error) console.error('Withdrawals error:', wdRes.error);
-    setWithdrawals(wdRes.data || []);
+    setWithdrawals(withdrawalRows.current);
     if (depRes.error) console.error('Bank deposits error:', depRes.error);
-    setDeposits(depRes.data || []);
+    setDeposits(depositRows.current);
     if (cashDepRes.error) console.error('Cash deposits error:', cashDepRes.error);
-    setCashDeposits(cashDepRes.data || []);
+    setCashDeposits(cashDepositRows.current);
     if (ctbRes.error) console.error('Cash to Bank error:', ctbRes.error);
-    setCashToBank(ctbRes.data || []);
+    setCashToBank(cashToBankRows.current);
     if (swRes.error) console.error('Savings withdrawals error:', swRes.error);
-    setSavingsWithdrawals(swRes.data || []);
+    setSavingsWithdrawals(savingsWithdrawalRows.current);
     if (spRes.error) console.error('Savings profits error:', spRes.error);
-    setSavingsProfits(spRes.data || []);
+    setSavingsProfits(savingsProfitRows.current);
+
+    const previousBalances = calculateMonthlyBalances({
+      expenses: expenseRows.previous,
+      incomes: incomeRows.previous,
+      withdrawals: withdrawalRows.previous,
+      deposits: depositRows.previous,
+      cashDeposits: cashDepositRows.previous,
+      cashToBank: cashToBankRows.previous,
+      savingsWithdrawals: savingsWithdrawalRows.previous,
+      savingsProfits: savingsProfitRows.previous,
+    });
+    const savingsHistory = calculateMonthlyBalances({
+      expenses: expenseRows.allPrevious.filter((row) => row.categories?.name === 'Savings'),
+      savingsWithdrawals: savingsWithdrawalRows.allPrevious,
+      savingsProfits: savingsProfitRows.allPrevious,
+    });
+    setOpeningBalances({
+      ...previousBalances,
+      totalSavings: savingsHistory.totalSavings,
+    });
     setLoading(false);
   };
 
   const stats = useMemo(() => {
-    const regularExpenses = expenses.filter((entry) => !['Savings', 'Investment'].includes(entry.categories?.name));
-    const savingsEntries = expenses.filter((entry) => entry.categories?.name === 'Savings');
-    const investmentEntries = expenses.filter((entry) => entry.categories?.name === 'Investment');
-    const totalExpenses = regularExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalSavings = savingsEntries.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalInvestments = investmentEntries.reduce((sum, e) => sum + Number(e.amount), 0);
-    const totalIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0)
-      + savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
-    const totalWithdrawn = withdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
-    const totalSavingsWithdrawn = savingsWithdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
-    const totalSavingsProfit = savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
-    const totalDeposited = deposits.reduce((sum, d) => sum + Number(d.amount), 0);
-    const totalCashDeposited = cashDeposits.reduce((sum, d) => sum + Number(d.amount), 0);
-    const totalCashToBank = cashToBank.reduce((sum, d) => sum + Number(d.amount), 0);
-
-    // Month Balance = sirf Earnings - Expenses hoga
-    const balance = totalIncome - totalExpenses;
-
-    const cashExpenses = regularExpenses
-      .filter((e) => e.payment_method === 'cash')
-      .reduce((sum, e) => sum + Number(e.amount), 0);
-    const cashSavings = savingsEntries
-      .filter((e) => e.payment_method === 'cash')
-      .reduce((sum, e) => sum + Number(e.amount), 0);
-    const cashIncome = incomes
-      .filter((i) => i.payment_method === 'cash')
-      .reduce((sum, i) => sum + Number(i.amount), 0);
-    // Withdrawals add to cash balance, Cash deposits add to cash balance, Cash to bank subtracts from cash
-    const cashBalance = cashIncome - cashExpenses + totalWithdrawn + totalCashDeposited - totalCashToBank - cashSavings;
-
-    const bankExpenses = regularExpenses
-      .filter((e) => e.payment_method === 'bank')
-      .reduce((sum, e) => sum + Number(e.amount), 0);
-    const bankSavings = savingsEntries
-      .filter((e) => e.payment_method === 'bank')
-      .reduce((sum, e) => sum + Number(e.amount), 0);
-    const bankIncome = incomes
-      .filter((i) => i.payment_method === 'bank')
-      .reduce((sum, i) => sum + Number(i.amount), 0);
-    // Bank deposits ADD to bank balance, withdrawals REDUCE bank balance, Cash to bank ADDs to bank balance
-    const bankBalance = bankIncome - bankExpenses - totalWithdrawn + totalDeposited + totalCashToBank - bankSavings + totalSavingsWithdrawn;
-    const totalWithdrawals = totalWithdrawn;
-    const totalEmployeePayments = regularExpenses
-      .filter((e) => e.categories?.name === 'Employee Payment')
-      .reduce((sum, e) => sum + Number(e.amount), 0);
-
-    return { totalExpenses, totalIncome, balance, cashBalance, bankBalance, totalWithdrawals, totalDeposited, totalCashDeposited, totalCashToBank, totalEmployeePayments, totalSavings: totalSavings + totalSavingsProfit - totalSavingsWithdrawn, totalInvestments };
-  }, [expenses, incomes, withdrawals, deposits, cashDeposits, cashToBank, savingsWithdrawals, savingsProfits]);
+    return calculateMonthlyBalances({
+      expenses,
+      incomes,
+      withdrawals,
+      deposits,
+      cashDeposits,
+      cashToBank,
+      savingsWithdrawals,
+      savingsProfits,
+      openingCashBalance: openingBalances.cashBalance,
+      openingBankBalance: openingBalances.bankBalance,
+      openingSavings: openingBalances.totalSavings,
+    });
+  }, [expenses, incomes, withdrawals, deposits, cashDeposits, cashToBank, savingsWithdrawals, savingsProfits, openingBalances]);
 
   const recentTransactions = useMemo(() => {
     const all = [
@@ -202,6 +201,16 @@ export default function Dashboard({ onMenuToggle }) {
         selectedYear={selectedYear}
         onChange={(m, y) => { setSelectedMonth(m); setSelectedYear(y); }}
       />
+
+      <div className="carry-forward-banner">
+        <span className="carry-forward-banner__icon">↗</span>
+        <div>
+          <strong>Previous month balances carried forward</strong>
+          <span>
+            Bank {formatCurrency(openingBalances.bankBalance)} · Cash {formatCurrency(openingBalances.cashBalance)} · Savings {formatCurrency(openingBalances.totalSavings)}
+          </span>
+        </div>
+      </div>
 
       {loading ? (
         <div className="loading-container">
