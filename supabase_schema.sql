@@ -120,6 +120,18 @@ CREATE TABLE IF NOT EXISTS cash_to_bank (
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
 );
 
+-- Money sent to another person from cash or bank (not an expense category)
+CREATE TABLE IF NOT EXISTS transfers (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    recipient_name TEXT NOT NULL,
+    amount DECIMAL(12, 2) NOT NULL CHECK (amount > 0),
+    description TEXT,
+    payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'bank')),
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS savings_withdrawals (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     amount DECIMAL(12, 2) NOT NULL CHECK (amount > 0),
@@ -152,6 +164,7 @@ ALTER TABLE cash_withdrawals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bank_deposits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cash_deposits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cash_to_bank ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transfers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE savings_withdrawals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE savings_profits ENABLE ROW LEVEL SECURITY;
@@ -342,6 +355,11 @@ CREATE POLICY "Users can delete own cash_to_bank"
     TO authenticated
     USING (auth.uid() = user_id);
 
+CREATE POLICY "Users can read own transfers" ON transfers FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own transfers" ON transfers FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own transfers" ON transfers FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can delete own transfers" ON transfers FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
 -- Tasks: Users can only access their own data
 CREATE POLICY "Users can read own tasks"
     ON tasks FOR SELECT
@@ -402,6 +420,7 @@ CREATE INDEX IF NOT EXISTS idx_cash_deposits_date ON cash_deposits(date);
 CREATE INDEX IF NOT EXISTS idx_cash_deposits_user_id ON cash_deposits(user_id);
 CREATE INDEX IF NOT EXISTS idx_cash_to_bank_date ON cash_to_bank(date);
 CREATE INDEX IF NOT EXISTS idx_cash_to_bank_user_id ON cash_to_bank(user_id);
+CREATE INDEX IF NOT EXISTS idx_transfers_user_date ON transfers(user_id, date);
 
 -- ============================================
 -- MIGRATIONS (run these in Supabase SQL Editor if you already have the `tasks` table)

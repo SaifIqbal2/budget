@@ -12,6 +12,7 @@ import Income from './pages/Income';
 import MonthlySummary from './pages/MonthlySummary';
 import Withdrawals from './pages/Withdrawals';
 import Deposits from './pages/Deposits';
+import Transfers from './pages/Transfers';
 
 function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -30,6 +31,7 @@ function AppLayout() {
           <Route path="/monthly" element={<MonthlySummary onMenuToggle={toggleSidebar} />} />
           <Route path="/withdrawals" element={<Withdrawals onMenuToggle={toggleSidebar} />} />
           <Route path="/deposits" element={<Deposits onMenuToggle={toggleSidebar} />} />
+          <Route path="/transfers" element={<Transfers onMenuToggle={toggleSidebar} />} />
         </Routes>
       </main>
     </div>

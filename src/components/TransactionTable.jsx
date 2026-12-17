@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import TransactionFilters from './TransactionFilters';
+import { EMPTY_TRANSACTION_FILTERS, filterTransactions, hasActiveTransactionFilters } from '../lib/transactionFilters';
 
-export default function TransactionTable({ data, type, categories, onDelete, loading, showEmployeeColumn = false }) {
+export default function TransactionTable({ data, type, categories, onDelete, showEmployeeColumn = false }) {
   const [sortField, setSortField] = useState('date');
   const [sortOrder, setSortOrder] = useState('desc');
   const [deleteId, setDeleteId] = useState(null);
+  const [filters, setFilters] = useState({ ...EMPTY_TRANSACTION_FILTERS });
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-PK', {
@@ -36,7 +39,17 @@ export default function TransactionTable({ data, type, categories, onDelete, loa
     }
   };
 
-  const sortedData = [...(data || [])].sort((a, b) => {
+  const filteredData = useMemo(
+    () => filterTransactions(
+      data || [],
+      filters,
+      type === 'expense'
+        ? ['description', 'employee_name', 'categories.name']
+        : ['source', 'description'],
+    ),
+    [data, filters, type],
+  );
+  const sortedData = [...filteredData].sort((a, b) => {
     let aVal = a[sortField];
     let bVal = b[sortField];
     if (sortField === 'amount') {
@@ -74,8 +87,38 @@ export default function TransactionTable({ data, type, categories, onDelete, loa
   }
 
   return (
-    <div className="table-container">
-      <table className="transaction-table">
+    <>
+      <TransactionFilters
+        idPrefix={`transactions-${type}-${showEmployeeColumn ? 'employee' : 'regular'}`}
+        filters={filters}
+        onChange={setFilters}
+        searchLabel={type === 'expense' ? 'Search expenses' : 'Search income'}
+        selects={[
+          ...(type === 'expense' ? [{
+            name: 'category',
+            label: 'Category',
+            options: (categories || []).map((category) => ({
+              value: category.id,
+              label: `${category.icon || ''} ${category.name}`.trim(),
+            })),
+          }] : []),
+          { name: 'method', label: 'Payment method', options: [
+            { value: 'cash', label: 'Cash' },
+            { value: 'bank', label: 'Bank' },
+            { value: 'other', label: 'Other' },
+          ] },
+        ]}
+        filteredCount={filteredData.length}
+        totalCount={data.length}
+      />
+      {filteredData.length === 0 ? (
+        <div className="empty-state">
+          <h3>{hasActiveTransactionFilters(filters) ? 'No matching transactions' : 'No transactions yet'}</h3>
+          <p>{hasActiveTransactionFilters(filters) ? 'Try adjusting or clearing your filters.' : 'Add a transaction using the form above.'}</p>
+        </div>
+      ) : (
+      <div className="table-container">
+        <table className="transaction-table">
         <thead>
           <tr>
             <th onClick={() => handleSort('date')} className="sortable">
@@ -139,7 +182,9 @@ export default function TransactionTable({ data, type, categories, onDelete, loa
             );
           })}
         </tbody>
-      </table>
-    </div>
+        </table>
+      </div>
+      )}
+    </>
   );
 }

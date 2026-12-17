@@ -13,6 +13,7 @@ export default function Sidebar({ isOpen, onToggle }) {
     { path: '/income', label: 'Income', icon: '💰' },
     { path: '/withdrawals', label: 'Cash Withdrawal', icon: '🏧' },
     { path: '/deposits', label: 'Deposits', icon: '🏦' },
+    { path: '/transfers', label: 'Money Transfers', icon: '🤝' },
     { path: '/monthly', label: 'Monthly Summary', icon: '📅' },
   ];
 

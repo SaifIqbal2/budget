@@ -5,6 +5,8 @@ import Header from '../components/Header';
 import TransactionForm from '../components/TransactionForm';
 import TransactionTable from '../components/TransactionTable';
 import MonthSelector from '../components/MonthSelector';
+import TransactionFilters from '../components/TransactionFilters';
+import { EMPTY_TRANSACTION_FILTERS, filterTransactions } from '../lib/transactionFilters';
 
 export default function Income({ onMenuToggle }) {
   const { user } = useAuth();
@@ -14,6 +16,7 @@ export default function Income({ onMenuToggle }) {
   const [submitting, setSubmitting] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [profitFilters, setProfitFilters] = useState({ ...EMPTY_TRANSACTION_FILTERS });
 
   useEffect(() => {
     fetchIncomes();
@@ -102,6 +105,7 @@ export default function Income({ onMenuToggle }) {
   const regularIncome = incomes.reduce((sum, i) => sum + Number(i.amount), 0);
   const totalSavingsProfit = savingsProfits.reduce((sum, profit) => sum + Number(profit.amount), 0);
   const totalIncome = regularIncome + totalSavingsProfit;
+  const filteredSavingsProfits = filterTransactions(savingsProfits, profitFilters, ['description']);
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-PK', {
       style: 'currency',
@@ -159,11 +163,24 @@ export default function Income({ onMenuToggle }) {
         />
       )}
       {!loading && savingsProfits.length > 0 && (
-        <div className="table-container">
-          <h3 className="form-title">📈 Daily Savings Profit</h3>
-          <table className="transaction-table">
+        <>
+          <TransactionFilters
+            idPrefix="savings-profits"
+            filters={profitFilters}
+            onChange={setProfitFilters}
+            searchLabel="Search savings profits"
+            searchPlaceholder="Search descriptions or amount"
+            filteredCount={filteredSavingsProfits.length}
+            totalCount={savingsProfits.length}
+          />
+          {filteredSavingsProfits.length === 0 ? (
+            <div className="empty-state"><h3>No matching savings profits</h3><p>Try adjusting or clearing your filters.</p></div>
+          ) : (
+          <div className="table-container">
+            <h3 className="form-title">📈 Daily Savings Profit</h3>
+            <table className="transaction-table">
             <thead><tr><th>Date</th><th>Source</th><th>Description</th><th>Amount</th><th>Action</th></tr></thead>
-            <tbody>{savingsProfits.map((profit) => (
+            <tbody>{filteredSavingsProfits.map((profit) => (
               <tr key={profit.id}>
                 <td className="td-date">{new Date(profit.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td className="td-source">Savings Account</td>
@@ -172,8 +189,10 @@ export default function Income({ onMenuToggle }) {
                 <td><button className="btn-delete" onClick={() => handleDeleteSavingsProfit(profit.id)} title="Delete">🗑️</button></td>
               </tr>
             ))}</tbody>
-          </table>
-        </div>
+            </table>
+          </div>
+          )}
+        </>
       )}
     </div>
   );

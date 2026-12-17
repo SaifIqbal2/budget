@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export default function TaskTable({ data, onDelete, onEdit, onUpdateStatus, onPrintInvoice, loading }) {
+export default function TaskTable({ data, isFiltered = false, onDelete, onEdit, onUpdateStatus, onPrintInvoice }) {
   const [updatingId, setUpdatingId] = useState(null);
 
   const statusLabel = (s) => {
@@ -21,7 +21,10 @@ export default function TaskTable({ data, onDelete, onEdit, onUpdateStatus, onPr
   };
 
   if (!data || data.length === 0) return (
-    <div className="empty-state"><h3>No tasks yet</h3><p>Add tasks using the form above.</p></div>
+    <div className="empty-state">
+      <h3>{isFiltered ? 'No matching tasks' : 'No tasks yet'}</h3>
+      <p>{isFiltered ? 'Try changing or clearing your search and date filters.' : 'Add tasks using the form above.'}</p>
+    </div>
   );
 
   return (

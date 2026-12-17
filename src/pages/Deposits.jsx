@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import Header from '../components/Header';
 import MonthSelector from '../components/MonthSelector';
 import { getLocalDateString } from '../lib/dateUtils';
+import TransactionFilters from '../components/TransactionFilters';
+import { EMPTY_TRANSACTION_FILTERS, filterTransactions } from '../lib/transactionFilters';
 
 export default function Deposits({ onMenuToggle }) {
   const { user } = useAuth();
@@ -17,6 +19,7 @@ export default function Deposits({ onMenuToggle }) {
   
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [filters, setFilters] = useState({ ...EMPTY_TRANSACTION_FILTERS });
   
   const [formData, setFormData] = useState({
     type: 'bank', // 'bank', 'cash', 'cash_to_bank'
@@ -137,6 +140,7 @@ export default function Deposits({ onMenuToggle }) {
     ...cashDeposits.map(d => ({ ...d, transType: 'cash' })),
     ...cashToBank.map(d => ({ ...d, transType: 'cash_to_bank' }))
   ].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const filteredTransactions = filterTransactions(allTransactions, filters, ['description']);
 
   return (
     <div className="page">
@@ -240,16 +244,35 @@ export default function Deposits({ onMenuToggle }) {
         </form>
       </div>
 
+      <TransactionFilters
+        idPrefix="deposits"
+        filters={filters}
+        onChange={setFilters}
+        searchLabel="Search deposits and transfers"
+        searchPlaceholder="Search descriptions or amount"
+        selects={[{
+          name: 'recordType',
+          label: 'Transaction type',
+          options: [
+            { value: 'bank', label: 'Bank deposit' },
+            { value: 'cash', label: 'Cash deposit' },
+            { value: 'cash_to_bank', label: 'Cash to bank' },
+          ],
+        }]}
+        filteredCount={filteredTransactions.length}
+        totalCount={allTransactions.length}
+      />
+
       {/* Table */}
       {loading ? (
         <div className="loading-container">
           <div className="loading-spinner"></div>
         </div>
-      ) : allTransactions.length === 0 ? (
+      ) : filteredTransactions.length === 0 ? (
         <div className="empty-state">
           <span className="empty-icon">📋</span>
-          <h3>No records yet</h3>
-          <p>Is mahine koi deposit ya transfer nahi hui</p>
+          <h3>{allTransactions.length ? 'No matching records' : 'No records yet'}</h3>
+          <p>{allTransactions.length ? 'Try adjusting or clearing your filters.' : 'Is mahine koi deposit ya transfer nahi hui'}</p>
         </div>
       ) : (
         <div className="table-container">
@@ -264,7 +287,7 @@ export default function Deposits({ onMenuToggle }) {
               </tr>
             </thead>
             <tbody>
-              {allTransactions.map((t) => (
+              {filteredTransactions.map((t) => (
                 <tr key={`${t.transType}-${t.id}`}>
                   <td className="td-date">{formatDate(t.date)}</td>
                   <td className="td-desc">

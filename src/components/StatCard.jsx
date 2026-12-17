@@ -1,4 +1,4 @@
-export default function StatCard({ title, value, icon, trend, trendValue, type }) {
+export default function StatCard({ title, value, icon, trend, trendValue, type, detail }) {
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-PK', {
       style: 'currency',
@@ -15,6 +15,7 @@ export default function StatCard({ title, value, icon, trend, trendValue, type }
         <span className="stat-card__title">{title}</span>
       </div>
       <div className="stat-card__value">{formatCurrency(value || 0)}</div>
+      {detail && <div className="stat-card__detail">{detail}</div>}
       {trend && (
         <div className={`stat-card__trend stat-card__trend--${trend}`}>
           <span>{trend === 'up' ? '↑' : '↓'}</span>

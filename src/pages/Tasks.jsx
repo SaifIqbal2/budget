@@ -6,11 +6,12 @@ import Header from '../components/Header';
 import TaskForm from '../components/TaskForm';
 import TaskTable from '../components/TaskTable';
 import MonthSelector from '../components/MonthSelector';
+import TransactionFilters from '../components/TransactionFilters';
+import { EMPTY_TRANSACTION_FILTERS, filterTransactions, hasActiveTransactionFilters } from '../lib/transactionFilters';
 
 export default function Tasks({ onMenuToggle }) {
   const { user } = useAuth();
   const [tasks, setTasks] = useState([]);
-  const [categories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -20,18 +21,14 @@ export default function Tasks({ onMenuToggle }) {
   const printedRef = useRef(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [filters, setFilters] = useState({ ...EMPTY_TRANSACTION_FILTERS });
 
   const fetchTasks = async () => {
     setLoading(true);
-    const startDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`;
-    const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
-    const endDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
     const { data, error } = await supabase
       .from('tasks')
       .select('*')
-      .gte('date_received', startDate)
-      .lte('date_received', endDate)
       .order('date_received', { ascending: false });
 
     if (error) {
@@ -235,7 +232,10 @@ export default function Tasks({ onMenuToggle }) {
     };
   }, [printMode, printTitle]);
 
-  const totalTasks = tasks.length;
+  const monthPrefix = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+  const totalTasks = tasks.filter((task) => task.date_received?.startsWith(monthPrefix)).length;
+  const filteredTasks = filterTransactions(tasks, filters, ['title', 'client_name', 'task_number'])
+    .filter((task) => hasActiveTransactionFilters(filters) || task.date_received?.startsWith(monthPrefix));
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-PK', {
@@ -258,8 +258,7 @@ export default function Tasks({ onMenuToggle }) {
   const formatInvoiceNumber = (task) => {
     if (!task) return 'NG-2026-0000';
     
-    // Year
-    const year = 2026;
+    const year = task.date_received?.slice(0, 4) || String(new Date().getFullYear());
     
     // Create sequence number from task ID
     const idStr = task.id || '0000';
@@ -271,15 +270,23 @@ export default function Tasks({ onMenuToggle }) {
 
   const invoiceNumber = printTask ? formatInvoiceNumber(printTask) : 'NG-0000-0000';
   const invoiceDate = printTask?.date_received ? formatDate(printTask.date_received) : '—';
-  const paymentDate = printTask?.date_received ? formatDate(printTask.date_received) : '—';
   const invoiceDueDate = printTask?.due_date ? formatDate(printTask.due_date) : '—';
   const invoiceAmount = Number(printTask?.amount) || 0;
   const invoiceAdvance = Number(printTask?.advance_amount) || 0;
   const invoiceDiscount = 0;
   const invoiceTax = 0;
   const invoiceSubtotal = invoiceAmount;
-  const invoiceTotalAmount = invoiceSubtotal;
-  const invoicePaidAmount = invoiceSubtotal;
+  const invoicePaidAmount = Math.min(
+    invoiceAmount,
+    (printTask?.advance_income_id ? invoiceAdvance : 0)
+      + (printTask?.income_id ? Math.max(invoiceAmount - invoiceAdvance, 0) : 0),
+  );
+  const invoiceBalanceDue = Math.max(invoiceAmount - invoicePaidAmount, 0);
+  const invoiceStatus = printTask?.status === 'paid'
+    ? 'PAID'
+    : invoicePaidAmount > 0
+      ? 'PARTIALLY PAID'
+      : 'UNPAID';
   const invoiceItems = [
     {
       title: printTask?.title || printTask?.description || 'Task work and delivery',
@@ -308,7 +315,7 @@ export default function Tasks({ onMenuToggle }) {
         <div className="summary-card summary-card--expense">
           <span className="summary-label">Total Tasks</span>
           <span className="summary-value">{totalTasks}</span>
-          <span className="summary-count">{tasks.length} entries</span>
+          <span className="summary-count">for selected month</span>
         </div>
       </div>
 
@@ -319,9 +326,31 @@ export default function Tasks({ onMenuToggle }) {
         onCancel={editingTask ? handleCancelEdit : undefined}
       />
 
+      <TransactionFilters
+        idPrefix="tasks"
+        filters={filters}
+        onChange={setFilters}
+        searchLabel="Search tasks or clients"
+        searchPlaceholder="Task title, task number, client or amount"
+        selects={[{
+          name: 'status',
+          label: 'Task status',
+          options: [
+            { value: 'received', label: 'Received' },
+            { value: 'in_progress', label: 'In progress' },
+            { value: 'completed', label: 'Completed' },
+            { value: 'payment_drafted', label: 'Payment drafted' },
+            { value: 'paid', label: 'Paid' },
+          ],
+        }]}
+        filteredCount={filteredTasks.length}
+        totalCount={hasActiveTransactionFilters(filters) ? tasks.length : totalTasks}
+      />
+
       {loading ? (<div className="loading-container"><div className="loading-spinner"></div></div>) : (
         <TaskTable
-          data={tasks}
+          data={filteredTasks}
+          isFiltered={hasActiveTransactionFilters(filters)}
           onDelete={handleDelete}
           onEdit={handleEditTask}
           onUpdateStatus={handleUpdateStatus}
@@ -353,8 +382,8 @@ export default function Tasks({ onMenuToggle }) {
                   <p className="invoice-meta-value">{invoiceDate}</p>
                 </div>
                 <div>
-                  <p className="invoice-meta-label">Payment Date</p>
-                  <p className="invoice-meta-value">{paymentDate}</p>
+                  <p className="invoice-meta-label">Due Date</p>
+                  <p className="invoice-meta-value">{invoiceDueDate}</p>
                 </div>
                 <div>
                   <p className="invoice-meta-label">Currency</p>
@@ -369,7 +398,7 @@ export default function Tasks({ onMenuToggle }) {
             <section className="invoice-title-row">
               <div>
                 <h1 className="invoice-title">INVOICE</h1>
-                <span className="invoice-status">PAID</span>
+                <span className={`invoice-status ${invoiceStatus === 'PAID' ? '' : 'invoice-status--pending'}`}>{invoiceStatus}</span>
               </div>
             </section>
 
@@ -413,19 +442,27 @@ export default function Tasks({ onMenuToggle }) {
               <div className="invoice-summary-row"><span>Subtotal</span><strong>{formatCurrency(invoiceSubtotal)}</strong></div>
               <div className="invoice-summary-row"><span>Discount</span><strong>{formatCurrency(invoiceDiscount)}</strong></div>
               <div className="invoice-summary-row"><span>Tax</span><strong>{formatCurrency(invoiceTax)}</strong></div>
-              <div className="invoice-summary-row invoice-summary-row--paid"><span>AMOUNT PAID</span><strong>{formatCurrency(invoicePaidAmount)}</strong></div>
+              <div className={`invoice-summary-row ${invoiceStatus === 'PAID' ? 'invoice-summary-row--paid' : 'invoice-summary-row--due'}`}>
+                <span>Amount paid</span><strong>{formatCurrency(invoicePaidAmount)}</strong>
+              </div>
+              {invoiceBalanceDue > 0 && (
+                <div className="invoice-summary-row invoice-summary-row--due">
+                  <span>Balance due</span><strong>{formatCurrency(invoiceBalanceDue)}</strong>
+                </div>
+              )}
             </div>
 
             <div className="invoice-payment-note-grid">
               <div className="invoice-payment-card">
-                <p className="invoice-section-label">PAYMENT RECEIVED</p>
+                <p className="invoice-section-label">PAYMENT DETAILS</p>
+                <p><strong>Status:</strong> {invoiceStatus}</p>
+                <p><strong>Amount received:</strong> {formatCurrency(invoicePaidAmount)}</p>
                 <p><strong>Method:</strong> {paymentMethod}</p>
                 <p><strong>Transaction ID:</strong> {transactionId}</p>
-                <p><strong>Paid On:</strong> {paymentDate}</p>
               </div>
               <div className="invoice-payment-card">
                 <p className="invoice-section-label">NOTE</p>
-                <p>Payment is confirmed and fully received. Thank you for your business.</p>
+                <p>{invoiceBalanceDue > 0 ? `Outstanding balance: ${formatCurrency(invoiceBalanceDue)}.` : 'Payment is confirmed and fully received. Thank you for your business.'}</p>
               </div>
             </div>
 
@@ -433,7 +470,7 @@ export default function Tasks({ onMenuToggle }) {
               <h2>Terms & Conditions</h2>
               <div className="invoice-terms-grid">
                 <ol className="terms-list">
-                  <li>Ownership — IP/deliverables transfer to Client only upon full payment (already received).</li>
+                  <li>Ownership — IP/deliverables transfer to Client only after the agreed payment terms are met.</li>
                   <li>Confidentiality — both parties keep project details/data confidential.</li>
                   <li>Refund Policy — non-refundable once services are delivered, unless agreed otherwise in writing.</li>
                   <li>Currency & Charges — amounts in stated currency; bank/gateway charges borne by payer.</li>

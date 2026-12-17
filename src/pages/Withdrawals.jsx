@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import Header from '../components/Header';
 import MonthSelector from '../components/MonthSelector';
 import { getLocalDateString } from '../lib/dateUtils';
+import TransactionFilters from '../components/TransactionFilters';
+import { EMPTY_TRANSACTION_FILTERS, filterTransactions } from '../lib/transactionFilters';
 
 export default function Withdrawals({ onMenuToggle }) {
   const { user } = useAuth();
@@ -14,6 +16,7 @@ export default function Withdrawals({ onMenuToggle }) {
   const [deleteId, setDeleteId] = useState(null);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [filters, setFilters] = useState({ ...EMPTY_TRANSACTION_FILTERS });
   const [formData, setFormData] = useState({
     amount: '',
     description: '',
@@ -127,6 +130,13 @@ export default function Withdrawals({ onMenuToggle }) {
 
   const totalWithdrawals = withdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
   const totalSavingsWithdrawals = savingsWithdrawals.reduce((sum, w) => sum + Number(w.amount), 0);
+  const allEntries = [
+    ...withdrawals.map((withdrawal) => ({ ...withdrawal, recordType: 'cash' })),
+    ...savingsWithdrawals.map((withdrawal) => ({ ...withdrawal, recordType: 'savings' })),
+  ];
+  const filteredEntries = filterTransactions(allEntries, filters, ['description']);
+  const filteredWithdrawals = filteredEntries.filter((entry) => entry.recordType === 'cash');
+  const filteredSavingsWithdrawals = filteredEntries.filter((entry) => entry.recordType === 'savings');
 
   const MONTHS = ['', 'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -222,19 +232,37 @@ export default function Withdrawals({ onMenuToggle }) {
         </form>
       </div>
 
-      {/* Table */}
+      <TransactionFilters
+        idPrefix="withdrawals"
+        filters={filters}
+        onChange={setFilters}
+        searchLabel="Search withdrawals"
+        searchPlaceholder="Search descriptions or amount"
+        selects={[{
+          name: 'recordType',
+          label: 'Withdrawal type',
+          options: [
+            { value: 'cash', label: 'Cash withdrawal' },
+            { value: 'savings', label: 'Savings to bank' },
+          ],
+        }]}
+        filteredCount={filteredEntries.length}
+        totalCount={allEntries.length}
+      />
+
       {loading ? (
         <div className="loading-container">
           <div className="loading-spinner"></div>
         </div>
-      ) : withdrawals.length === 0 ? (
+      ) : filteredEntries.length === 0 ? (
         <div className="empty-state">
           <span className="empty-icon">🏧</span>
-          <h3>No withdrawals yet</h3>
-          <p>Is mahine koi cash withdrawal nahi ki</p>
+          <h3>{allEntries.length ? 'No matching withdrawals' : 'No withdrawals yet'}</h3>
+          <p>{allEntries.length ? 'Try adjusting or clearing your filters.' : 'Is mahine koi cash withdrawal nahi ki'}</p>
         </div>
       ) : (
-        <div className="table-container">
+        <>
+        {filteredWithdrawals.length > 0 && <div className="table-container">
           <table className="transaction-table">
             <thead>
               <tr>
@@ -245,7 +273,7 @@ export default function Withdrawals({ onMenuToggle }) {
               </tr>
             </thead>
             <tbody>
-              {withdrawals.map((w) => (
+              {filteredWithdrawals.map((w) => (
                 <tr key={w.id}>
                   <td className="td-date">{formatDate(w.date)}</td>
                   <td className="td-desc">{w.description || '—'}</td>
@@ -266,14 +294,12 @@ export default function Withdrawals({ onMenuToggle }) {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-      {!loading && savingsWithdrawals.length > 0 && (
-        <div className="table-container">
+        </div>}
+        {filteredSavingsWithdrawals.length > 0 && <div className="table-container withdrawal-savings-table">
           <h3 className="form-title">🏦 Savings Withdrawals → Bank</h3>
           <table className="transaction-table">
             <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Action</th></tr></thead>
-            <tbody>{savingsWithdrawals.map((withdrawal) => (
+            <tbody>{filteredSavingsWithdrawals.map((withdrawal) => (
               <tr key={withdrawal.id}>
                 <td className="td-date">{formatDate(withdrawal.date)}</td>
                 <td className="td-desc">{withdrawal.description || '—'}</td>
@@ -282,7 +308,8 @@ export default function Withdrawals({ onMenuToggle }) {
               </tr>
             ))}</tbody>
           </table>
-        </div>
+        </div>}
+        </>
       )}
     </div>
   );

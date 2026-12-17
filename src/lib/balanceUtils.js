@@ -5,6 +5,7 @@ export function calculateMonthlyBalances({
   deposits = [],
   cashDeposits = [],
   cashToBank = [],
+  transfers = [],
   savingsWithdrawals = [],
   savingsProfits = [],
   openingCashBalance = 0,
@@ -25,6 +26,12 @@ export function calculateMonthlyBalances({
   const totalDeposited = deposits.reduce((sum, d) => sum + Number(d.amount), 0);
   const totalCashDeposited = cashDeposits.reduce((sum, d) => sum + Number(d.amount), 0);
   const totalCashToBank = cashToBank.reduce((sum, d) => sum + Number(d.amount), 0);
+  const totalCashTransfers = transfers
+    .filter((transfer) => transfer.payment_method === 'cash')
+    .reduce((sum, transfer) => sum + Number(transfer.amount), 0);
+  const totalBankTransfers = transfers
+    .filter((transfer) => transfer.payment_method === 'bank')
+    .reduce((sum, transfer) => sum + Number(transfer.amount), 0);
 
   const balance = totalIncome - totalExpenses;
 
@@ -40,7 +47,7 @@ export function calculateMonthlyBalances({
     .filter((profit) => profit.payment_method === 'cash')
     .reduce((sum, profit) => sum + Number(profit.amount), 0);
 
-  const cashBalance = openingCashBalance + cashIncome - cashExpenses + totalWithdrawn + totalCashDeposited - totalCashToBank - cashSavings;
+  const cashBalance = openingCashBalance + cashIncome - cashExpenses + totalWithdrawn + totalCashDeposited - totalCashToBank - cashSavings - totalCashTransfers;
 
   const bankExpenses = regularExpenses
     .filter((e) => e.payment_method === 'bank')
@@ -54,7 +61,7 @@ export function calculateMonthlyBalances({
     .filter((profit) => profit.payment_method === 'bank')
     .reduce((sum, profit) => sum + Number(profit.amount), 0);
 
-  const bankBalance = openingBankBalance + bankIncome - bankExpenses - totalWithdrawn + totalDeposited + totalCashToBank - bankSavings + totalSavingsWithdrawn;
+  const bankBalance = openingBankBalance + bankIncome - bankExpenses - totalWithdrawn + totalDeposited + totalCashToBank - bankSavings + totalSavingsWithdrawn - totalBankTransfers;
   const totalBalance = cashBalance + bankBalance;
 
   return {
@@ -68,6 +75,8 @@ export function calculateMonthlyBalances({
     totalDeposited,
     totalCashDeposited,
     totalCashToBank,
+    totalCashTransfers,
+    totalBankTransfers,
     totalEmployeePayments: regularExpenses
       .filter((e) => e.categories?.name === 'Employee Payment')
       .reduce((sum, e) => sum + Number(e.amount), 0),
