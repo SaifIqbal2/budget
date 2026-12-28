@@ -49,9 +49,10 @@ CREATE TABLE IF NOT EXISTS tasks (
     task_number TEXT UNIQUE,
     title TEXT NOT NULL,
     description TEXT,
-    freelancer_name TEXT,
+    client_name TEXT,
     amount DECIMAL(12,2) CHECK (amount >= 0),
     advance_amount DECIMAL(12,2) CHECK (advance_amount >= 0) DEFAULT 0,
+    external_ref TEXT,
     income_id UUID REFERENCES incomes(id) ON DELETE SET NULL,
     advance_income_id UUID REFERENCES incomes(id) ON DELETE SET NULL,
     status TEXT DEFAULT 'received' CHECK (status IN ('received','in_progress','completed','payment_drafted','paid')),
@@ -61,6 +62,64 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TIMESTAMPTZ DEFAULT NOW(),
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
 );
+
+-- External API support. Safe to re-run on existing BudgetPro projects.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'tasks' AND column_name = 'freelancer_name'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'tasks' AND column_name = 'client_name'
+    ) THEN
+        ALTER TABLE public.tasks RENAME COLUMN freelancer_name TO client_name;
+    END IF;
+END $$;
+
+ALTER TABLE public.tasks ADD COLUMN IF NOT EXISTS external_ref TEXT;
+
+CREATE SEQUENCE IF NOT EXISTS public.tasks_task_number_seq AS BIGINT START WITH 1;
+
+DO $$
+DECLARE
+    max_task_number BIGINT;
+    sequence_value BIGINT;
+    sequence_called BOOLEAN;
+    seed_value BIGINT;
+BEGIN
+    SELECT COALESCE(MAX(task_number::TEXT::BIGINT), 0)
+    INTO max_task_number
+    FROM public.tasks
+    WHERE task_number::TEXT ~ '^[0-9]+$';
+
+    SELECT last_value, is_called
+    INTO sequence_value, sequence_called
+    FROM public.tasks_task_number_seq;
+
+    seed_value := GREATEST(
+        max_task_number,
+        CASE WHEN sequence_called THEN sequence_value ELSE 0 END
+    );
+
+    PERFORM setval(
+        'public.tasks_task_number_seq',
+        GREATEST(seed_value, 1),
+        seed_value > 0
+    );
+END $$;
+
+CREATE OR REPLACE FUNCTION public.next_budgetpro_task_number()
+RETURNS TEXT
+LANGUAGE SQL
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT nextval('public.tasks_task_number_seq')::TEXT;
+$$;
+
+REVOKE ALL ON FUNCTION public.next_budgetpro_task_number() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.next_budgetpro_task_number() TO service_role;
 
 -- 4. BANK BALANCE TABLE
 -- Stores opening bank balance for each month
