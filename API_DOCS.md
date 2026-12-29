@@ -25,6 +25,7 @@ requires the key. Responses allow `GET`, `POST`, `PATCH`, and `OPTIONS` with
 | `POST` | `${BUDGETPRO_BASE_URL}/api/external/tasks` | Create a task |
 | `GET` | `${BUDGETPRO_BASE_URL}/api/external/tasks/{id}` | Read a task by UUID or task number |
 | `PATCH` | `${BUDGETPRO_BASE_URL}/api/external/tasks/{id}` | Update an allowed task field by UUID or task number |
+| `GET` | `${BUDGETPRO_BASE_URL}/api/external/summary` | Read-only finance KPIs, 30-day cash/bank trend, and task status counts |
 
 `{id}` accepts either the task UUID or its `task_number`.
 
@@ -103,6 +104,17 @@ List tasks:
 curl "$BUDGETPRO_BASE_URL/api/external/tasks" \
   -H "x-api-key: $BUDGETPRO_API_KEY"
 ```
+
+Read finance summary:
+
+```sh
+curl "$BUDGETPRO_BASE_URL/api/external/summary" \
+  -H "x-api-key: $BUDGETPRO_API_KEY"
+```
+
+The summary response includes `total_balance`, `cash_balance`, `bank_balance`,
+`monthly_income`, `monthly_expenses`, `task_status_counts`, and a 30-point
+`balance_trend` array with daily `date`, `cash_balance`, and `bank_balance`.
 
 ## Deployment configuration
 
